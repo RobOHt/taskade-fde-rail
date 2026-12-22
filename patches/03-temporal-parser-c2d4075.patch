@@ -1,0 +1,89 @@
+diff --git a/src/parser.ts b/src/parser.ts
+index 87ac172..a8270e9 100644
+--- a/src/parser.ts
++++ b/src/parser.ts
+@@ -320,23 +320,50 @@ class Parser {
+     rawParts.push('P');
+ 
+     let inTime = false;
++    let sawFraction = false;
+ 
+     const dur: Omit<DurationAst, 'kind' | 'raw' | 'annotations'> = {};
+ 
++    // Convert a decimal fraction string (e.g. "5" for .5) scaled by whole units (e.g. 3600s/h)
++    // using exact BigInt nanosecond arithmetic to avoid IEEE-754 precision loss.
++    const applySubSecondFraction = (fractionDigits: string, secondsPerUnit: bigint) => {
++      const padded = fractionDigits.slice(0, 9).padEnd(9, '0');
++      const totalNanos = BigInt(padded) * secondsPerUnit;
++      const wholeSeconds = Number(totalNanos / 1_000_000_000n);
++      const remNanos = totalNanos % 1_000_000_000n;
++      const extraMinutes = Math.floor(wholeSeconds / 60);
++      const remSeconds = wholeSeconds % 60;
++      if (extraMinutes > 0) {
++        dur.minutes = (dur.minutes ?? 0) + extraMinutes;
++      }
++      if (remSeconds > 0 || remNanos > 0n) {
++        dur.seconds = (dur.seconds ?? 0) + remSeconds;
++      }
++      if (remNanos > 0n) {
++        dur.secondsFraction = remNanos.toString().padStart(9, '0').replace(/0+$/, '');
++      }
++    };
++
+     // Parse designators until we hit bracket annotations, slash, or EOF
+     while (!this.eof() && !this.at(TokType.Slash) && !this.at(TokType.LBracket)) {
+       // Time marker T
+       if (this.tryEat(TokType.T)) {
++        if (sawFraction) {
++          throw new ParseError('Fractional value is only allowed on the lowest-order duration unit', this.i);
++        }
+         rawParts.push('T');
+         inTime = true;
+         continue;
+       }
+ 
+-      // Expect a number (possibly with fraction for seconds)
++      // Expect a number (possibly with fraction on the lowest-order time unit)
+       const numTok = this.tryEat(TokType.Number);
+       if (!numTok) {
+         break;
+       } // be permissive; let parser user decide if this is error-worthy
++      if (sawFraction) {
++        throw new ParseError('Fractional value is only allowed on the lowest-order duration unit', this.i);
++      }
+       rawParts.push(numTok.value);
+ 
+       let fraction: string | undefined;
+@@ -347,6 +374,7 @@ class Parser {
+         const fracTok = this.eat(TokType.Number);
+         rawParts.push(fracTok.value);
+         fraction = fracTok.value;
++        sawFraction = true;
+       }
+ 
+       // Unit is IDENT (Y,M,W,D,H,M,S). Note M is months if !inTime else minutes.
+@@ -357,6 +385,9 @@ class Parser {
+       const n = toInt(numTok.value, 'duration number', this.i);
+ 
+       if (!inTime) {
++        if (fraction !== undefined) {
++          throw new ParseError(`Fractional date duration unit '${unit}' is not supported`, this.i);
++        }
+         if (unit === 'Y') {
+           dur.years = (dur.years ?? 0) + n;
+         } else if (unit === 'M') {
+@@ -371,8 +402,14 @@ class Parser {
+       } else {
+         if (unit === 'H') {
+           dur.hours = (dur.hours ?? 0) + n;
++          if (fraction !== undefined && fraction.length > 0) {
++            applySubSecondFraction(fraction, 3600n);
++          }
+         } else if (unit === 'M') {
+           dur.minutes = (dur.minutes ?? 0) + n;
++          if (fraction !== undefined && fraction.length > 0) {
++            applySubSecondFraction(fraction, 60n);
++          }
+         } else if (unit === 'S') {
+           dur.seconds = (dur.seconds ?? 0) + n;
+           if (fraction !== undefined && fraction.length > 0) {

@@ -1,0 +1,495 @@
+diff --git a/scripts/assemble.ts b/scripts/assemble.ts
+index 03870b1..10e7d64 100644
+--- a/scripts/assemble.ts
++++ b/scripts/assemble.ts
+@@ -1,6 +1,7 @@
+ /**
+- * Assembles individual JSON files from agents/, automations/, projects/, apps/
+- * into a single SpaceBundleData workspace.json file.
++ * Assembles DNA files from agents/, agent-teams/, automations/, projects/, templates/, apps/
++ * into a single SpaceBundleData workspace.json file while preserving exported IDs, ranks,
++ * dependsOn links, project preferences, and Format 1.1 app directories (apps/<id>/**).
+  *
+  * Usage: npx tsx scripts/assemble.ts
+  */
+@@ -15,14 +16,31 @@ interface SpaceBundleData {
+   version: '1';
+   name?: string;
+   description?: string;
++  metaData?: Record<string, unknown>;
+   items: Record<string, unknown>;
+ }
+ 
+-function readJsonFiles(dir: string): Array<{ name: string; data: unknown }> {
++interface ItemMeta {
++  id: string;
++  type: string;
++  rank?: string;
++  dependsOn?: string[];
++  preferences?: Record<string, unknown>;
++  pinnedAt?: string;
++  branding?: Record<string, unknown>;
++}
++
++interface BundleMetaFile {
++  preserveIds?: boolean;
++  metaData?: Record<string, unknown>;
++  items?: Record<string, ItemMeta>;
++}
++
++function readJsonFiles(dir: string): Array<{ name: string; data: any }> {
+   const fullPath = path.join(ROOT, dir);
+   if (!fs.existsSync(fullPath)) return [];
+-  const results: Array<{ name: string; data: unknown }> = [];
+-  for (const f of fs.readdirSync(fullPath).filter((f) => f.endsWith('.json'))) {
++  const results: Array<{ name: string; data: any }> = [];
++  for (const f of fs.readdirSync(fullPath).filter((f) => f.endsWith('.json')).sort()) {
+     const filePath = path.join(fullPath, f);
+     try {
+       results.push({
+@@ -37,8 +55,38 @@ function readJsonFiles(dir: string): Array<{ name: string; data: unknown }> {
+   return results;
+ }
+ 
++function readAppDirectory(dirPath: string): Record<string, unknown> {
++  const tree: Record<string, unknown> = {};
++  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
++    const full = path.join(dirPath, entry.name);
++    if (entry.isDirectory()) {
++      tree[entry.name] = { directory: readAppDirectory(full) };
++    } else if (entry.isFile()) {
++      tree[entry.name] = { file: { contents: fs.readFileSync(full, 'utf-8') } };
++    }
++  }
++  return tree;
++}
++
++function readApps(): Array<{ name: string; data: Record<string, unknown> }> {
++  const appsDir = path.join(ROOT, 'apps');
++  if (!fs.existsSync(appsDir)) return [];
++  const byName = new Map<string, Record<string, unknown>>();
++  for (const { name, data } of readJsonFiles('apps')) {
++    byName.set(name, data);
++  }
++  // Format 1.1 directory layout (apps/<id>/**) overrides JSON file if both exist.
++  for (const entry of fs.readdirSync(appsDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
++    if (entry.isDirectory()) {
++      byName.set(entry.name, readAppDirectory(path.join(appsDir, entry.name)));
++    }
++  }
++  return Array.from(byName.entries()).map(([name, data]) => ({ name, data }));
++}
++
+ function generateRank(index: number): string {
+-  return `a${index}`;
++  // Zero-pad to 4 digits so lexicographic sort matches creation order past index 9.
++  return `a${String(index).padStart(4, '0')}`;
+ }
+ 
+ // Read manifest
+@@ -49,51 +97,110 @@ if (!fs.existsSync(manifestPath)) {
+ }
+ const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+ 
++// Read optional export sidecar metadata to preserve original IDs, ranks, dependsOn, and preferences
++const metaPath = path.join(ROOT, '.bundle-meta.json');
++const bundleMeta: BundleMetaFile = fs.existsSync(metaPath)
++  ? JSON.parse(fs.readFileSync(metaPath, 'utf-8'))
++  : {};
++const metaItems = bundleMeta.items ?? {};
++
++function resolveItemId(dir: string, fileName: string, defaultPrefix: string): { id: string; meta?: ItemMeta } {
++  const meta = metaItems[`${dir}/${fileName}`];
++  if (meta?.id) return { id: meta.id, meta };
++  if (bundleMeta.preserveIds || fileName.startsWith(`${defaultPrefix}-`)) {
++    return { id: fileName, meta };
++  }
++  return { id: `${defaultPrefix}-${fileName}`, meta };
++}
++
+ // Assemble items
+-const items: Record<string, unknown> = {};
++const items: Record<string, any> = {};
+ let rankIndex = 0;
+ 
++function attachBase(meta: ItemMeta | undefined): Record<string, unknown> {
++  const base: Record<string, unknown> = {
++    rank: meta?.rank ?? generateRank(rankIndex++),
++  };
++  if (meta?.dependsOn && meta.dependsOn.length > 0) {
++    base.dependsOn = meta.dependsOn;
++  }
++  return base;
++}
++
+ // Agents
+ for (const { name, data } of readJsonFiles('agents')) {
+-  const id = `agent-${name}`;
++  const { id, meta } = resolveItemId('agents', name, 'agent');
+   items[id] = {
+     type: 'space-bundle-agent-item',
+     agentId: id,
+-    rank: generateRank(rankIndex++),
++    ...attachBase(meta),
+     template: data,
+   };
+ }
+ 
++// Agent teams
++for (const { name, data } of readJsonFiles('agent-teams')) {
++  const { id, meta } = resolveItemId('agent-teams', name, 'team');
++  items[id] = {
++    type: 'space-bundle-agent-team-item',
++    agentTeamId: data.agentTeamId ?? id,
++    name: data.name ?? name,
++    agentIds: Array.isArray(data.agentIds) ? data.agentIds : [],
++    ...(data.data !== undefined ? { data: data.data } : {}),
++    ...attachBase(meta),
++  };
++}
++
+ // Automations (flows)
+ for (const { name, data } of readJsonFiles('automations')) {
+-  const id = `flow-${name}`;
++  const { id, meta } = resolveItemId('automations', name, 'flow');
+   items[id] = {
+     type: 'space-bundle-flow-item',
+     flowId: id,
+-    rank: generateRank(rankIndex++),
++    ...attachBase(meta),
+     template: data,
+   };
+ }
+ 
+ // Projects
+ for (const { name, data } of readJsonFiles('projects')) {
+-  const id = `proj-${name}`;
++  const { id, meta } = resolveItemId('projects', name, 'proj');
++  const root = data?.type === 'root' ? data : data?.root;
++  const preferences = meta?.preferences ?? data?.preferences;
+   items[id] = {
+     type: 'space-bundle-project-item',
+     projectId: id,
+-    rank: generateRank(rankIndex++),
+-    root: data,
++    ...attachBase(meta),
++    root,
++    ...(preferences !== undefined ? { preferences } : {}),
++    ...(meta?.pinnedAt !== undefined ? { pinnedAt: meta.pinnedAt } : {}),
++  };
++}
++
++// Templates
++for (const { name, data } of readJsonFiles('templates')) {
++  const { id, meta } = resolveItemId('templates', name, 'tmpl');
++  const root = data?.type === 'root' ? data : data?.root;
++  const preferences = meta?.preferences ?? data?.preferences;
++  items[id] = {
++    type: 'space-bundle-template-item',
++    projectId: id,
++    ...attachBase(meta),
++    root,
++    ...(preferences !== undefined ? { preferences } : {}),
++    ...(meta?.pinnedAt !== undefined ? { pinnedAt: meta.pinnedAt } : {}),
+   };
+ }
+ 
+-// Apps (Taskade Genesis app file systems)
+-for (const { name, data } of readJsonFiles('apps')) {
+-  const id = `app-${name}`;
++// Apps (Taskade Genesis app file systems — Format 1.0 JSON or Format 1.1 directory)
++for (const { name, data } of readApps()) {
++  const { id, meta } = resolveItemId('apps', name, 'app');
+   items[id] = {
+     type: 'space-bundle-app-item',
+     appId: id,
+-    rank: generateRank(rankIndex++),
++    ...attachBase(meta),
+     files: data,
++    ...(meta?.branding !== undefined ? { branding: meta.branding } : {}),
+   };
+ }
+ 
+@@ -101,6 +208,7 @@ const bundle: SpaceBundleData = {
+   version: '1',
+   name: manifest.name,
+   description: manifest.description,
++  ...(bundleMeta.metaData !== undefined ? { metaData: bundleMeta.metaData } : {}),
+   items,
+ };
+ 
+@@ -113,8 +221,12 @@ console.log(`Assembled ${Object.keys(items).length} items into ${outPath}`);
+ 
+ const counts = {
+   agents: Object.values(items).filter((i: any) => i.type === 'space-bundle-agent-item').length,
++  agentTeams: Object.values(items).filter((i: any) => i.type === 'space-bundle-agent-team-item').length,
+   automations: Object.values(items).filter((i: any) => i.type === 'space-bundle-flow-item').length,
+   projects: Object.values(items).filter((i: any) => i.type === 'space-bundle-project-item').length,
++  templates: Object.values(items).filter((i: any) => i.type === 'space-bundle-template-item').length,
+   apps: Object.values(items).filter((i: any) => i.type === 'space-bundle-app-item').length,
+ };
+-console.log(`  Agents: ${counts.agents}, Automations: ${counts.automations}, Projects: ${counts.projects}, Apps: ${counts.apps}`);
++console.log(
++  `  Agents: ${counts.agents}, Agent Teams: ${counts.agentTeams}, Automations: ${counts.automations}, Projects: ${counts.projects}, Templates: ${counts.templates}, Apps: ${counts.apps}`,
++);
+diff --git a/scripts/export.ts b/scripts/export.ts
+index 52a3f64..1b5b647 100644
+--- a/scripts/export.ts
++++ b/scripts/export.ts
+@@ -1,5 +1,6 @@
+ /**
+- * Exports a Taskade workspace as individual DNA files (agents/, automations/, projects/, apps/).
++ * Exports a Taskade workspace as individual DNA files while preserving exact item IDs,
++ * ordering ranks, dependsOn links, project preferences, branding, templates, and agent teams.
+  *
+  * Prerequisites:
+  *   1. Set TASKADE_API_TOKEN (Personal Access Token: tskdp_...)
+@@ -17,6 +18,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
+ const API_BASE = process.env.TASKADE_API_URL ?? 'https://www.taskade.com';
+ const API_TOKEN = process.env.TASKADE_API_TOKEN;
+ const WORKSPACE_ID = process.env.TASKADE_WORKSPACE_ID;
++const KEEP_EXISTING = process.argv.includes('--keep-existing');
+ 
+ if (!API_TOKEN) {
+   console.error('Error: TASKADE_API_TOKEN environment variable is required.');
+@@ -46,7 +48,16 @@ if (!response.ok) {
+   process.exit(1);
+ }
+ 
+-const result = (await response.json()) as { ok: boolean; item: { version: string; items: Record<string, any>; name?: string; description?: string } };
++const result = (await response.json()) as {
++  ok: boolean;
++  item: {
++    version: string;
++    items: Record<string, any>;
++    name?: string;
++    description?: string;
++    metaData?: Record<string, unknown>;
++  };
++};
+ const bundleData = result.item;
+ 
+ // Write raw bundle
+@@ -54,34 +65,106 @@ fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
+ fs.writeFileSync(path.join(ROOT, 'dist', 'workspace.json'), JSON.stringify(bundleData, null, 2));
+ console.log(`Saved dist/workspace.json`);
+ 
+-// Split into individual files by type
+-const typeMap: Record<string, { dir: string; idField: string; dataField: string }> = {
++// Split into individual files by type (including templates and agent teams)
++const typeMap: Record<string, { dir: string; idField: string; dataField?: string }> = {
+   'space-bundle-agent-item': { dir: 'agents', idField: 'agentId', dataField: 'template' },
++  'space-bundle-agent-team-item': { dir: 'agent-teams', idField: 'agentTeamId' },
+   'space-bundle-flow-item': { dir: 'automations', idField: 'flowId', dataField: 'template' },
+   'space-bundle-project-item': { dir: 'projects', idField: 'projectId', dataField: 'root' },
++  'space-bundle-template-item': { dir: 'templates', idField: 'projectId', dataField: 'root' },
+   'space-bundle-app-item': { dir: 'apps', idField: 'appId', dataField: 'files' },
+ };
+ 
++// Clear stale starter demo files so they do not pollute an exported workspace on rebuild.
++if (!KEEP_EXISTING) {
++  for (const dirName of new Set(Object.values(typeMap).map((m) => m.dir))) {
++    const dirPath = path.join(ROOT, dirName);
++    if (!fs.existsSync(dirPath)) continue;
++    for (const entry of fs.readdirSync(dirPath)) {
++      if (entry.endsWith('.json')) {
++        fs.rmSync(path.join(dirPath, entry), { force: true });
++      }
++    }
++  }
++}
++
++interface ItemMeta {
++  id: string;
++  type: string;
++  rank: string;
++  dependsOn?: string[];
++  preferences?: Record<string, unknown>;
++  pinnedAt?: string;
++  branding?: Record<string, unknown>;
++}
++
++const itemMeta: Record<string, ItemMeta> = {};
++const skippedItems: Array<{ id: string; type: string; reason: string }> = [];
+ let totalFiles = 0;
+ 
+ for (const [itemId, item] of Object.entries(bundleData.items)) {
++  if (item.type === 'space-bundle-media-item') {
++    skippedItems.push({
++      id: itemId,
++      type: item.type,
++      reason: 'JSON bundle import rejects media items (HTTP 400); use ZIP/.tsk export for media.',
++    });
++    continue;
++  }
++
+   const mapping = typeMap[item.type];
+-  if (mapping == null) continue;
++  if (mapping == null) {
++    skippedItems.push({ id: itemId, type: String(item.type), reason: 'Unsupported bundle item type.' });
++    continue;
++  }
+ 
+   const dir = path.join(ROOT, mapping.dir);
+   fs.mkdirSync(dir, { recursive: true });
+ 
+-  const data = item[mapping.dataField];
++  const filePayload =
++    mapping.dataField != null
++      ? item[mapping.dataField]
++      : {
++          agentTeamId: item.agentTeamId ?? itemId,
++          name: item.name,
++          agentIds: item.agentIds ?? [],
++          ...(item.data !== undefined ? { data: item.data } : {}),
++        };
++
+   const fileName = `${itemId}.json`;
+-  fs.writeFileSync(path.join(dir, fileName), JSON.stringify(data, null, 2));
++  fs.writeFileSync(path.join(dir, fileName), JSON.stringify(filePayload, null, 2));
++
++  itemMeta[`${mapping.dir}/${itemId}`] = {
++    id: itemId,
++    type: item.type,
++    rank: item.rank,
++    ...(Array.isArray(item.dependsOn) && item.dependsOn.length > 0 ? { dependsOn: item.dependsOn } : {}),
++    ...(item.preferences !== undefined ? { preferences: item.preferences } : {}),
++    ...(item.pinnedAt !== undefined ? { pinnedAt: item.pinnedAt } : {}),
++    ...(item.branding !== undefined ? { branding: item.branding } : {}),
++  };
+   totalFiles++;
+ }
+ 
++fs.writeFileSync(
++  path.join(ROOT, '.bundle-meta.json'),
++  JSON.stringify(
++    {
++      version: '1',
++      preserveIds: true,
++      ...(bundleData.metaData !== undefined ? { metaData: bundleData.metaData } : {}),
++      items: itemMeta,
++    },
++    null,
++    2,
++  ) + '\n',
++);
++
+ console.log(`\nExported ${totalFiles} items from workspace "${bundleData.name ?? WORKSPACE_ID}":`);
+ 
+ const counts: Record<string, number> = {};
+-for (const item of Object.values(bundleData.items) as any[]) {
+-  const mapping = typeMap[item.type];
++for (const meta of Object.values(itemMeta)) {
++  const mapping = typeMap[meta.type];
+   if (mapping != null) {
+     counts[mapping.dir] = (counts[mapping.dir] ?? 0) + 1;
+   }
+@@ -90,6 +173,13 @@ for (const [dir, count] of Object.entries(counts)) {
+   console.log(`  ${dir}/: ${count} files`);
+ }
+ 
++if (skippedItems.length > 0) {
++  console.warn(`\nWarning: Skipped ${skippedItems.length} item(s):`);
++  for (const s of skippedItems) {
++    console.warn(`  - ${s.id} (${s.type}): ${s.reason}`);
++  }
++}
++
+ // Update manifest if workspace has a name
+ if (bundleData.name != null) {
+   const manifestPath = path.join(ROOT, 'manifest.json');
+diff --git a/scripts/validate.ts b/scripts/validate.ts
+index fa184fe..0222ae3 100644
+--- a/scripts/validate.ts
++++ b/scripts/validate.ts
+@@ -171,6 +171,14 @@ const SpaceBundleDataTemplateItemZchema = SpaceBundleDataItemBaseZchema.extend({
+     .optional(),
+ });
+ 
++const SpaceBundleDataAgentTeamItemZchema = SpaceBundleDataItemBaseZchema.extend({
++  type: z.literal('space-bundle-agent-team-item'),
++  agentTeamId: z.string(),
++  name: z.string().min(1),
++  agentIds: z.array(z.string()),
++  data: z.record(z.string(), z.any()).optional(),
++});
++
+ const SpaceBundleDataMediaItemZchema = SpaceBundleDataItemBaseZchema.extend({
+   type: z.literal('space-bundle-media-item'),
+   mediaId: z.string(),
+@@ -180,10 +188,12 @@ const SpaceBundleDataAppItemZchema = SpaceBundleDataItemBaseZchema.extend({
+   type: z.literal('space-bundle-app-item'),
+   appId: z.string(),
+   files: z.record(z.string(), z.any()),
++  branding: z.record(z.string(), z.any()).optional(),
+ });
+ 
+ const SpaceBundleDataItemZchema = z.discriminatedUnion('type', [
+   SpaceBundleDataAgentItemZchema,
++  SpaceBundleDataAgentTeamItemZchema,
+   SpaceBundleDataFlowItemZchema,
+   SpaceBundleDataProjectItemZchema,
+   SpaceBundleDataTemplateItemZchema,
+@@ -310,8 +320,61 @@ if (fs.existsSync(workspacePath)) {
+   const bundle = JSON.parse(fs.readFileSync(workspacePath, 'utf-8'));
+   const result = SpaceBundleDataZchema.safeParse(bundle);
+   if (result.success) {
+-    const itemCount = Object.keys(result.data.items).length;
++    const itemMap = result.data.items;
++    const itemCount = Object.keys(itemMap).length;
+     pass(`SpaceBundleData valid (${itemCount} items)`);
++
++    // Cross-reference, cycle, agent-team role, and JSON-import compatibility checks
++    const itemIds = new Set(Object.keys(itemMap));
++    const agentIds = new Set(
++      Object.entries(itemMap)
++        .filter(([, v]) => v.type === 'space-bundle-agent-item')
++        .map(([k]) => k),
++    );
++
++    for (const [id, item] of Object.entries(itemMap)) {
++      if (item.type === 'space-bundle-media-item') {
++        fail(`${id}: JSON import rejects media items (HTTP 400); remove or export as .tsk/.zip`);
++      }
++      for (const dep of item.dependsOn ?? []) {
++        if (!itemIds.has(dep)) {
++          fail(`${id}: dependsOn references missing item "${dep}"`);
++        }
++      }
++      if (item.type === 'space-bundle-agent-team-item') {
++        for (const memberId of item.agentIds) {
++          if (!agentIds.has(memberId)) {
++            fail(`${id}: agent team member "${memberId}" is not in the bundle`);
++          }
++        }
++        const members = (item.data as any)?.members ?? {};
++        for (const [memberId, cfg] of Object.entries<any>(members)) {
++          const role = typeof cfg?.role === 'string' ? cfg.role : '';
++          if (role.length > 60 || /[\r\n]/.test(role)) {
++            fail(`${id}: role for "${memberId}" must be a single line of at most 60 characters`);
++          }
++        }
++      }
++    }
++
++    // Cycle detection on dependsOn graph
++    const state = new Map<string, 'visiting' | 'visited'>();
++    const visit = (nodeId: string, stack: string[]) => {
++      state.set(nodeId, 'visiting');
++      const deps = itemMap[nodeId]?.dependsOn ?? [];
++      for (const dep of deps) {
++        if (!itemIds.has(dep)) continue;
++        if (state.get(dep) === 'visiting') {
++          fail(`Circular dependsOn detected: ${[...stack, dep].join(' -> ')}`);
++        } else if (!state.has(dep)) {
++          visit(dep, [...stack, dep]);
++        }
++      }
++      state.set(nodeId, 'visited');
++    };
++    for (const id of itemIds) {
++      if (!state.has(id)) visit(id, [id]);
++    }
+   } else {
+     for (const issue of result.error.issues) {
+       fail(`${issue.path.join('.')}: ${issue.message}`);

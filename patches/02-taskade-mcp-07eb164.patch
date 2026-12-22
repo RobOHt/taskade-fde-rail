@@ -1,0 +1,243 @@
+diff --git a/packages/openapi-codegen/src/generate.ts b/packages/openapi-codegen/src/generate.ts
+index 84dbce6..9fa0914 100644
+--- a/packages/openapi-codegen/src/generate.ts
++++ b/packages/openapi-codegen/src/generate.ts
+@@ -29,15 +29,23 @@ const safeUrl = (text: string) => {
+   }
+ };
+ 
++const VALID_JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
++const NON_REF_KEYS = new Set(['example', 'examples', 'default']);
++
+ const hasRef = (value: unknown, seen = new Set<object>()): boolean => {
+   if (typeof value !== 'object' || value == null || seen.has(value)) {
+     return false;
+   }
+   seen.add(value);
++  if (Array.isArray(value)) {
++    return value.some((child) => hasRef(child, seen));
++  }
+   if (typeof (value as { $ref?: unknown }).$ref === 'string') {
+     return true;
+   }
+-  return Object.values(value).some((child) => hasRef(child, seen));
++  return Object.entries(value).some(([key, child]) =>
++    NON_REF_KEYS.has(key) ? false : hasRef(child, seen),
++  );
+ };
+ 
+ const loadSpec = async (specPath: string, isUrl: boolean): Promise<OpenApiDocument> => {
+@@ -72,6 +80,13 @@ const loadSpec = async (specPath: string, isUrl: boolean): Promise<OpenApiDocume
+  * Returns the generated source, and writes it to `outputPath` when one is given.
+  */
+ export const generateMcpTools = async (opts: GenerateMcpToolsOpts): Promise<string> => {
++  const exportName = opts.exportName ?? 'registerTools';
++  if (!VALID_JS_IDENTIFIER.test(exportName)) {
++    throw new Error(
++      `generateMcpTools: exportName must be a valid JavaScript identifier; got "${exportName}".`,
++    );
++  }
++
+   const isUrl = /^https?:\/\//i.test(opts.specPath);
+   const otherScheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(opts.specPath);
+   if (!isUrl && otherScheme) {
+diff --git a/packages/openapi-codegen/src/openapi.ts b/packages/openapi-codegen/src/openapi.ts
+index 2ed5965..91cf808 100644
+--- a/packages/openapi-codegen/src/openapi.ts
++++ b/packages/openapi-codegen/src/openapi.ts
+@@ -32,12 +32,18 @@ export const getResponseObject = (
+ 
+ export const convertOpenApiSchemaToJsonSchema = (
+   schema: OpenAPIV3.SchemaObject | OpenAPIV3.ReferenceObject,
++  seen: WeakSet<object> = new WeakSet(),
+ ): IJsonSchema => {
+   if ('$ref' in schema) {
+     // Should already be dereferenced
+     throw new Error('Reference not supported');
+   }
+ 
++  if (seen.has(schema)) {
++    return {};
++  }
++  seen.add(schema);
++
+   const jsonSchema: IJsonSchema = {};
+ 
+   // Handle basic properties
+@@ -98,8 +104,8 @@ export const convertOpenApiSchemaToJsonSchema = (
+   // Handle array
+   if (schema.type === 'array' && schema.items) {
+     jsonSchema.items = Array.isArray(schema.items)
+-      ? schema.items.map((item) => convertOpenApiSchemaToJsonSchema(item))
+-      : convertOpenApiSchemaToJsonSchema(schema.items);
++      ? schema.items.map((item) => convertOpenApiSchemaToJsonSchema(item, seen))
++      : convertOpenApiSchemaToJsonSchema(schema.items, seen);
+ 
+     if (schema.minItems !== undefined) {
+       jsonSchema.minItems = schema.minItems;
+@@ -119,7 +125,7 @@ export const convertOpenApiSchemaToJsonSchema = (
+     if (schema.properties) {
+       jsonSchema.properties = {};
+       for (const [key, value] of Object.entries(schema.properties)) {
+-        jsonSchema.properties[key] = convertOpenApiSchemaToJsonSchema(value);
++        jsonSchema.properties[key] = convertOpenApiSchemaToJsonSchema(value, seen);
+       }
+     }
+ 
+@@ -127,7 +133,7 @@ export const convertOpenApiSchemaToJsonSchema = (
+       jsonSchema.additionalProperties =
+         typeof schema.additionalProperties === 'boolean'
+           ? schema.additionalProperties
+-          : convertOpenApiSchemaToJsonSchema(schema.additionalProperties);
++          : convertOpenApiSchemaToJsonSchema(schema.additionalProperties, seen);
+     }
+ 
+     if (schema.required) {
+@@ -144,20 +150,34 @@ export const convertOpenApiSchemaToJsonSchema = (
+ 
+   // Handle allOf, anyOf, oneOf
+   if (schema.allOf) {
+-    jsonSchema.allOf = schema.allOf.map((s) => convertOpenApiSchemaToJsonSchema(s));
++    jsonSchema.allOf = schema.allOf.map((s) => convertOpenApiSchemaToJsonSchema(s, seen));
+   }
+   if (schema.anyOf) {
+-    jsonSchema.anyOf = schema.anyOf.map((s) => convertOpenApiSchemaToJsonSchema(s));
++    jsonSchema.anyOf = schema.anyOf.map((s) => convertOpenApiSchemaToJsonSchema(s, seen));
+   }
+   if (schema.oneOf) {
+-    jsonSchema.oneOf = schema.oneOf.map((s) => convertOpenApiSchemaToJsonSchema(s));
++    jsonSchema.oneOf = schema.oneOf.map((s) => convertOpenApiSchemaToJsonSchema(s, seen));
+   }
+   if (schema.not) {
+-    jsonSchema.not = convertOpenApiSchemaToJsonSchema(schema.not);
++    jsonSchema.not = convertOpenApiSchemaToJsonSchema(schema.not, seen);
+   }
+ 
+   // Handle nullable
+   if (schema.nullable) {
++    // When `allOf` is combined with `nullable: true` (as in 25 live Taskade v1 and 7 v2
++    // response schemas), wrap the `allOf` inside `anyOf` with `{ type: 'null' }` so
++    // `normalizeAllOf` preserves nullability instead of overwriting `type` with `'object'`.
++    if (jsonSchema.allOf) {
++      const { allOf, description, ...rest } = jsonSchema;
++      const nonNullBranch: IJsonSchema = { ...rest, allOf };
++      const wrapped: IJsonSchema = { anyOf: [nonNullBranch, { type: 'null' }] };
++      if (description !== undefined) {
++        wrapped.description = description;
++      }
++      seen.delete(schema);
++      return wrapped;
++    }
++
+     const hasBranches = Boolean(jsonSchema.anyOf || jsonSchema.oneOf);
+ 
+     if (jsonSchema.anyOf && !hasNullBranch(jsonSchema.anyOf)) {
+@@ -177,6 +197,7 @@ export const convertOpenApiSchemaToJsonSchema = (
+     }
+   }
+ 
++  seen.delete(schema);
+   return jsonSchema;
+ };
+ 
+@@ -221,36 +242,44 @@ const appendNullType = (type: NonNullable<IJsonSchema['type']>): IJsonSchema['ty
+  * branch, but are simultaneously required. We resolve this by distributing the
+  * other members into each branch so each branch knows about every sibling key.
+  */
+-export const normalizeAllOf = (schema: IJsonSchema): IJsonSchema => {
++export const normalizeAllOf = (
++  schema: IJsonSchema,
++  seen: WeakSet<object> = new WeakSet(),
++): IJsonSchema => {
+   if (!schema || typeof schema !== 'object') {
+     return schema;
+   }
++  if (seen.has(schema)) {
++    return {};
++  }
++  seen.add(schema);
+ 
+   const next: IJsonSchema = { ...schema };
+ 
+   if (next.properties) {
+     const props: Record<string, IJsonSchema> = {};
+     for (const [k, v] of Object.entries(next.properties)) {
+-      props[k] = normalizeAllOf(v as IJsonSchema);
++      props[k] = normalizeAllOf(v as IJsonSchema, seen);
+     }
+     next.properties = props;
+   }
+   if (next.items) {
+     next.items = Array.isArray(next.items)
+-      ? next.items.map((i) => normalizeAllOf(i as IJsonSchema))
+-      : normalizeAllOf(next.items as IJsonSchema);
++      ? next.items.map((i) => normalizeAllOf(i as IJsonSchema, seen))
++      : normalizeAllOf(next.items as IJsonSchema, seen);
+   }
+   if (Array.isArray(next.anyOf)) {
+-    next.anyOf = next.anyOf.map((s) => normalizeAllOf(s as IJsonSchema));
++    next.anyOf = next.anyOf.map((s) => normalizeAllOf(s as IJsonSchema, seen));
+   }
+   if (Array.isArray(next.oneOf)) {
+-    next.oneOf = next.oneOf.map((s) => normalizeAllOf(s as IJsonSchema));
++    next.oneOf = next.oneOf.map((s) => normalizeAllOf(s as IJsonSchema, seen));
+   }
+   if (Array.isArray(next.allOf)) {
+-    next.allOf = next.allOf.map((s) => normalizeAllOf(s as IJsonSchema));
++    next.allOf = next.allOf.map((s) => normalizeAllOf(s as IJsonSchema, seen));
+   }
+ 
+   if (!Array.isArray(next.allOf) || next.allOf.length === 0) {
++    seen.delete(schema);
+     return next;
+   }
+ 
+@@ -269,12 +298,13 @@ export const normalizeAllOf = (schema: IJsonSchema): IJsonSchema => {
+     delete (branchSiblings as any)[branchKey];
+ 
+     const distributed = branches.map((b) =>
+-      normalizeAllOf({ allOf: [...others, branchSiblings, b] }),
++      normalizeAllOf({ allOf: [...others, branchSiblings, b] }, seen),
+     );
+ 
+     const result: IJsonSchema = { ...next };
+     delete result.allOf;
+     (result as any)[branchKey] = distributed;
++    seen.delete(schema);
+     return result;
+   }
+ 
+@@ -282,6 +312,7 @@ export const normalizeAllOf = (schema: IJsonSchema): IJsonSchema => {
+   const merged = mergeObjectSchemas(members);
+   const result: IJsonSchema = { ...next, ...merged };
+   delete result.allOf;
++  seen.delete(schema);
+   return result;
+ };
+ 
+diff --git a/packages/openapi-codegen/src/runtime.ts b/packages/openapi-codegen/src/runtime.ts
+index 5656adb..0dd433e 100644
+--- a/packages/openapi-codegen/src/runtime.ts
++++ b/packages/openapi-codegen/src/runtime.ts
+@@ -3,7 +3,7 @@ import { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+ export type ToolCallOpenApiOperation = {
+   name: string;
+   path: string;
+-  method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
++  method: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
+   input: Record<string, any>;
+   pathParamKeys?: Array<string>;
+   queryParamKeys?: Array<string>;
+diff --git a/packages/server/scripts/gen-taskade-mcp-tools-v2.ts b/packages/server/scripts/gen-taskade-mcp-tools-v2.ts
+index b89369d..195aba9 100644
+--- a/packages/server/scripts/gen-taskade-mcp-tools-v2.ts
++++ b/packages/server/scripts/gen-taskade-mcp-tools-v2.ts
+@@ -49,7 +49,7 @@ const pruneToEnabled = (doc: any) => {
+     }
+     for (const [k, v] of Object.entries(node)) {
+       if (k === '$ref' && typeof v === 'string') {
+-        const m = v.match(/#\/components\/schemas\/(.+)$/);
++        const m = v.match(/^#\/components\/schemas\/([^/]+)/);
+         if (m && !keep.has(m[1])) {
+           keep.add(m[1]);
+           walk(allSchemas[m[1]]);

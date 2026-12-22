@@ -1,0 +1,93 @@
+diff --git a/packages/langchain-taskade/langchain_taskade/api_wrapper.py b/packages/langchain-taskade/langchain_taskade/api_wrapper.py
+index b2029a2..9ab915a 100644
+--- a/packages/langchain-taskade/langchain_taskade/api_wrapper.py
++++ b/packages/langchain-taskade/langchain_taskade/api_wrapper.py
+@@ -4,6 +4,7 @@ from __future__ import annotations
+ 
+ import re
+ from typing import Any
++from urllib.parse import urlparse
+ 
+ import httpx
+ from langchain_core.tools import ToolException
+@@ -54,11 +55,18 @@ class TaskadeAPIWrapper(BaseModel):
+                 "from https://www.taskade.com/settings/api."
+             )
+             raise ToolException(msg)
++        clean_base = self.base_url.rstrip("/")
++        parsed_base = urlparse(clean_base)
++        is_loopback = parsed_base.hostname in ("localhost", "127.0.0.1", "::1")
++        if parsed_base.scheme != "https" and not (parsed_base.scheme == "http" and is_loopback):
++            msg = "Taskade API base_url must use https:// (or loopback http:// for local tests)."
++            raise ToolException(msg)
+         try:
+             response = httpx.post(
+-                f"{self.base_url}/{operation}",
++                f"{clean_base}/{operation.lstrip('/')}",
+                 json=body,
+                 headers={"Authorization": f"Bearer {api_key}"},
++                follow_redirects=False,
+                 timeout=self.timeout,
+             )
+         except httpx.HTTPError as exc:
+diff --git a/packages/mastra-taskade/src/client.ts b/packages/mastra-taskade/src/client.ts
+index 2dbcbbe..224648c 100644
+--- a/packages/mastra-taskade/src/client.ts
++++ b/packages/mastra-taskade/src/client.ts
+@@ -72,9 +72,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
+   return typeof value === 'object' && value !== null && !Array.isArray(value);
+ }
+ 
++function validateBaseUrl(rawUrl: string): string {
++  const parsed = new URL(rawUrl);
++  const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '::1';
++  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
++    throw new Error(`Taskade API baseUrl must use https:// (got ${parsed.protocol}).`);
++  }
++  return rawUrl.replace(/\/+$/, '');
++}
++
+ export function createTaskadeClient(options: TaskadeClientOptions = {}): TaskadeClient {
+-  let baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
+-  while (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
++  const baseUrl = validateBaseUrl(options.baseUrl ?? DEFAULT_BASE_URL);
+   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+   const fetchImpl = options.fetch ?? globalThis.fetch;
+   // Read the key on the first call, so that creating the tools does not need it.
+@@ -94,6 +102,7 @@ export function createTaskadeClient(options: TaskadeClientOptions = {}): Taskade
+             Accept: 'application/json',
+           },
+           body: JSON.stringify(body),
++          redirect: 'manual',
+           signal: AbortSignal.timeout(timeoutMs),
+         });
+       } catch (error) {
+@@ -107,6 +116,15 @@ export function createTaskadeClient(options: TaskadeClientOptions = {}): Taskade
+         data = undefined;
+       }
+ 
++      if (response.status >= 300 && response.status < 400) {
++        throw new TaskadeApiError(
++          operation,
++          response.status,
++          'REDIRECT_BLOCKED',
++          'Refused to follow redirect with Bearer credentials.',
++        );
++      }
++
+       if (!response.ok || !isRecord(data) || data.ok !== true) {
+         const error = isRecord(data) ? data : {};
+         const code = typeof error.code === 'string' ? error.code : 'ERROR';
+diff --git a/packages/n8n-nodes-taskade/nodes/TaskadeTrigger/TaskadeTrigger.node.ts b/packages/n8n-nodes-taskade/nodes/TaskadeTrigger/TaskadeTrigger.node.ts
+index 904ab20..d68a01f 100644
+--- a/packages/n8n-nodes-taskade/nodes/TaskadeTrigger/TaskadeTrigger.node.ts
++++ b/packages/n8n-nodes-taskade/nodes/TaskadeTrigger/TaskadeTrigger.node.ts
+@@ -30,7 +30,7 @@ export function isValidSignature(
+   header: string | undefined,
+   nowSeconds: number = Math.floor(Date.now() / 1000),
+ ): boolean {
+-  if (!header || !timestamp || !/^\d+$/.test(timestamp)) {
++  if (!secret || !header || !timestamp || !/^\d+$/.test(timestamp)) {
+     return false;
+   }
+   if (Math.abs(nowSeconds - Number(timestamp)) > MAX_SIGNATURE_AGE_SECONDS) {

@@ -1,0 +1,2308 @@
+[
+  {
+    "id": "T01",
+    "operation": "audit_bundle_roundtrip",
+    "description": "HEAD mode reproduces Issue #9: mutates IDs, drops template/team/Format 1.1 app, injects 7 demos, claims validator pass",
+    "input": {
+      "mode": "head",
+      "targetPlan": "pro",
+      "transport": "json",
+      "exportFromPlan": "pro",
+      "keepDemoFiles": true,
+      "bundleName": "Agency Portal",
+      "items": {
+        "PjDeals": {
+          "type": "space-bundle-project-item",
+          "rank": "a0000",
+          "preferences": {
+            "defaultView": "board"
+          },
+          "sampleEmails": [
+            "lead@example.com"
+          ]
+        },
+        "TmplIntake": {
+          "type": "space-bundle-template-item",
+          "rank": "a0001"
+        },
+        "AGsales": {
+          "type": "space-bundle-agent-item",
+          "rank": "a0002",
+          "dependsOn": [
+            "PjDeals"
+          ],
+          "references": [
+            "PjDeals"
+          ]
+        },
+        "TeamRevOps": {
+          "type": "space-bundle-agent-team-item",
+          "rank": "a0003",
+          "dependsOn": [
+            "AGsales"
+          ],
+          "agentIds": [
+            "AGsales"
+          ],
+          "memberRoles": {
+            "AGsales": "Inbound deal analyst"
+          }
+        },
+        "FlNotify": {
+          "type": "space-bundle-flow-item",
+          "rank": "a0004",
+          "dependsOn": [
+            "PjDeals",
+            "AGsales"
+          ],
+          "references": [
+            "PjDeals",
+            "AGsales"
+          ]
+        },
+        "AppPortal": {
+          "type": "space-bundle-app-item",
+          "rank": "a0005",
+          "appFormat": "1.1",
+          "dependsOn": [
+            "PjDeals",
+            "AGsales",
+            "FlNotify"
+          ],
+          "references": [
+            "PjDeals",
+            "AGsales"
+          ]
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "idDriftCount": 3,
+      "demoItemsInjected": 7,
+      "itemCountOut": 10,
+      "headValidatorClaimedPass": true,
+      "droppedItems": [
+        "AppPortal",
+        "TeamRevOps",
+        "TmplIntake"
+      ]
+    }
+  },
+  {
+    "id": "T02",
+    "operation": "audit_bundle_roundtrip",
+    "description": "Patched mode preserves all 6 IDs, template, agent team, Format 1.1 app, and produces topological import order on Pro plan",
+    "input": {
+      "mode": "patched",
+      "targetPlan": "pro",
+      "transport": "json",
+      "exportFromPlan": "pro",
+      "keepDemoFiles": false,
+      "bundleName": "Agency Portal",
+      "items": {
+        "PjDeals": {
+          "type": "space-bundle-project-item",
+          "rank": "a0000",
+          "preferences": {
+            "defaultView": "board"
+          },
+          "sampleEmails": [
+            "lead@example.com"
+          ]
+        },
+        "TmplIntake": {
+          "type": "space-bundle-template-item",
+          "rank": "a0001"
+        },
+        "AGsales": {
+          "type": "space-bundle-agent-item",
+          "rank": "a0002",
+          "dependsOn": [
+            "PjDeals"
+          ],
+          "references": [
+            "PjDeals"
+          ]
+        },
+        "TeamRevOps": {
+          "type": "space-bundle-agent-team-item",
+          "rank": "a0003",
+          "dependsOn": [
+            "AGsales"
+          ],
+          "agentIds": [
+            "AGsales"
+          ],
+          "memberRoles": {
+            "AGsales": "Inbound deal analyst"
+          }
+        },
+        "FlNotify": {
+          "type": "space-bundle-flow-item",
+          "rank": "a0004",
+          "dependsOn": [
+            "PjDeals",
+            "AGsales"
+          ],
+          "references": [
+            "PjDeals",
+            "AGsales"
+          ]
+        },
+        "AppPortal": {
+          "type": "space-bundle-app-item",
+          "rank": "a0005",
+          "appFormat": "1.1",
+          "dependsOn": [
+            "PjDeals",
+            "AGsales",
+            "FlNotify"
+          ],
+          "references": [
+            "PjDeals",
+            "AGsales"
+          ]
+        }
+      }
+    },
+    "expect": {
+      "ok": true,
+      "idDriftCount": 0,
+      "demoItemsInjected": 0,
+      "itemCountOut": 6,
+      "droppedItems": [],
+      "brokenLinks": [],
+      "rankOrderValid": true
+    }
+  },
+  {
+    "id": "T03",
+    "operation": "audit_bundle_roundtrip",
+    "description": "Patched JSON transport rejects space-bundle-media-item with HTTP 400 finding",
+    "input": {
+      "mode": "patched",
+      "targetPlan": "pro",
+      "transport": "json",
+      "bundleName": "With Media",
+      "items": {
+        "Pj1": {
+          "type": "space-bundle-project-item"
+        },
+        "MdLogo": {
+          "type": "space-bundle-media-item"
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "droppedItems": [
+        "MdLogo"
+      ],
+      "itemCountOut": 1
+    }
+  },
+  {
+    "id": "T04",
+    "operation": "audit_bundle_roundtrip",
+    "description": "Patched .tsk transport accepts space-bundle-media-item cleanly",
+    "input": {
+      "mode": "patched",
+      "targetPlan": "pro",
+      "transport": "tsk",
+      "bundleName": "With Media TSK",
+      "items": {
+        "Pj1": {
+          "type": "space-bundle-project-item"
+        },
+        "MdLogo": {
+          "type": "space-bundle-media-item"
+        }
+      }
+    },
+    "expect": {
+      "ok": true,
+      "droppedItems": [],
+      "itemCountOut": 2
+    }
+  },
+  {
+    "id": "T05",
+    "operation": "audit_bundle_roundtrip",
+    "description": "Patched catches Free plan 402 blockers for >1 agent, flows, and agent teams plus Starter export 402",
+    "input": {
+      "mode": "patched",
+      "targetPlan": "free",
+      "transport": "json",
+      "exportFromPlan": "starter",
+      "bundleName": "Over Free",
+      "items": {
+        "Ag1": {
+          "type": "space-bundle-agent-item"
+        },
+        "Ag2": {
+          "type": "space-bundle-agent-item"
+        },
+        "Fl1": {
+          "type": "space-bundle-flow-item"
+        },
+        "Tm1": {
+          "type": "space-bundle-agent-team-item",
+          "agentIds": [
+            "Ag1"
+          ]
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "itemCountOut": 4
+    }
+  },
+  {
+    "id": "T06",
+    "operation": "audit_bundle_roundtrip",
+    "description": "Patched detects circular dependsOn cycle between two items",
+    "input": {
+      "mode": "patched",
+      "targetPlan": "pro",
+      "transport": "json",
+      "bundleName": "Cycle",
+      "items": {
+        "AgA": {
+          "type": "space-bundle-agent-item",
+          "dependsOn": [
+            "AgB"
+          ]
+        },
+        "AgB": {
+          "type": "space-bundle-agent-item",
+          "dependsOn": [
+            "AgA"
+          ]
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "topologicalOrder": []
+    }
+  },
+  {
+    "id": "T07",
+    "operation": "audit_bundle_roundtrip",
+    "description": "Patched catches missing agent-team member and >60-char role",
+    "input": {
+      "mode": "patched",
+      "targetPlan": "business",
+      "transport": "json",
+      "bundleName": "Bad Team",
+      "items": {
+        "Ag1": {
+          "type": "space-bundle-agent-item"
+        },
+        "Tm1": {
+          "type": "space-bundle-agent-team-item",
+          "agentIds": [
+            "Ag1",
+            "AgGhost"
+          ],
+          "memberRoles": {
+            "Ag1": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "brokenLinks": [
+        "Tm1 member AgGhost"
+      ]
+    }
+  },
+  {
+    "id": "T08",
+    "operation": "audit_bundle_roundtrip",
+    "description": "HEAD mode triggers lexicographic rank inversion when emitted count exceeds 10 (a10 < a2)",
+    "input": {
+      "mode": "head",
+      "targetPlan": "business",
+      "transport": "json",
+      "keepDemoFiles": true,
+      "bundleName": "Many Projects",
+      "items": {
+        "P0": {
+          "type": "space-bundle-project-item"
+        },
+        "P1": {
+          "type": "space-bundle-project-item"
+        },
+        "P2": {
+          "type": "space-bundle-project-item"
+        },
+        "P3": {
+          "type": "space-bundle-project-item"
+        },
+        "P4": {
+          "type": "space-bundle-project-item"
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "itemCountOut": 12,
+      "rankOrderValid": false
+    }
+  },
+  {
+    "id": "T09",
+    "operation": "audit_bundle_roundtrip",
+    "description": "Patched catches real free-mail PII address leaked in project sampleEmails",
+    "input": {
+      "mode": "patched",
+      "targetPlan": "pro",
+      "transport": "json",
+      "bundleName": "PII Leak",
+      "items": {
+        "Pj1": {
+          "type": "space-bundle-project-item",
+          "sampleEmails": [
+            "alice.real@gmail.com"
+          ]
+        }
+      }
+    },
+    "expect": {
+      "ok": false,
+      "itemCountOut": 1
+    }
+  },
+  {
+    "id": "T10",
+    "operation": "audit_bundle_roundtrip",
+    "description": "Starter plan allows 3 agents and 1 flow without agent teams",
+    "input": {
+      "mode": "patched",
+      "targetPlan": "starter",
+      "transport": "json",
+      "exportFromPlan": "pro",
+      "bundleName": "Starter Valid",
+      "items": {
+        "Ag1": {
+          "type": "space-bundle-agent-item"
+        },
+        "Ag2": {
+          "type": "space-bundle-agent-item"
+        },
+        "Ag3": {
+          "type": "space-bundle-agent-item"
+        },
+        "Fl1": {
+          "type": "space-bundle-flow-item",
+          "dependsOn": [
+            "Ag1"
+          ]
+        }
+      }
+    },
+    "expect": {
+      "ok": true,
+      "planBlockers": [],
+      "topologicalOrder": [
+        "Ag1",
+        "Ag2",
+        "Ag3",
+        "Fl1"
+      ]
+    }
+  },
+  {
+    "id": "T11",
+    "operation": "preflight_genesis_app",
+    "description": "Hardened client portal passes all GDF, security, check, and publish gates",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": true,
+      "severityCounts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      }
+    }
+  },
+  {
+    "id": "T12",
+    "operation": "preflight_genesis_app",
+    "description": "GDF detects missing JSX import (<Loader2 /> Import Graph failure)",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": false,
+      "gdfCounts": {
+        "importGraph": 1,
+        "registryDrift": 0,
+        "schemaDrift": 0,
+        "namespaceCollision": 0
+      }
+    }
+  },
+  {
+    "id": "T13",
+    "operation": "preflight_genesis_app",
+    "description": "GDF detects Router Registry Drift when navKey has no route",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard",
+            "invoices"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": false,
+      "gdfCounts": {
+        "importGraph": 0,
+        "registryDrift": 1,
+        "schemaDrift": 0,
+        "namespaceCollision": 0
+      }
+    }
+  },
+  {
+    "id": "T14",
+    "operation": "preflight_genesis_app",
+    "description": "GDF detects UI-to-API Schema Drift on mismatched enum filter values",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "manual",
+                "webform"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": false,
+      "gdfCounts": {
+        "importGraph": 0,
+        "registryDrift": 0,
+        "schemaDrift": 1,
+        "namespaceCollision": 0
+      }
+    }
+  },
+  {
+    "id": "T15",
+    "operation": "preflight_genesis_app",
+    "description": "GDF detects Namespace Collision when local Zap shadows imported Zap",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2",
+            "Zap"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App",
+            "Zap"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": false,
+      "gdfCounts": {
+        "importGraph": 0,
+        "registryDrift": 0,
+        "schemaDrift": 0,
+        "namespaceCollision": 1
+      }
+    }
+  },
+  {
+    "id": "T16",
+    "operation": "preflight_genesis_app",
+    "description": "Security gate blocks open sign-up and missing Private Entries on client portal",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "open",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": false,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": false,
+      "severityCounts": {
+        "critical": 2,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      }
+    }
+  },
+  {
+    "id": "T17",
+    "operation": "preflight_genesis_app",
+    "description": "Security gate flags cross-app openSignupApps space account bleed",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [
+        "BookingApp"
+      ],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": false,
+      "severityCounts": {
+        "critical": 0,
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      }
+    }
+  },
+  {
+    "id": "T18",
+    "operation": "preflight_genesis_app",
+    "description": "Flags unapproved public-list automation, built-in client email, and hourly AI burn",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Public Intake Mailer",
+          "triggeredByPublicList": true,
+          "sendsExternal": true,
+          "hasApprovalStep": false,
+          "usesBuiltInEmailToClient": true,
+          "scheduleCadence": "hourly",
+          "hasAiStep": true,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": false,
+      "severityCounts": {
+        "critical": 1,
+        "high": 1,
+        "medium": 1,
+        "low": 0
+      }
+    }
+  },
+  {
+    "id": "T19",
+    "operation": "preflight_genesis_app",
+    "description": "Detects Invoice Flow Studio style cross-project sample entity desync (1 vs 8)",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": true,
+      "hasManualFirstScreenAction": true,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 8
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": true,
+      "gdfCounts": {
+        "importGraph": 0,
+        "registryDrift": 0,
+        "schemaDrift": 1,
+        "namespaceCollision": 0
+      }
+    }
+  },
+  {
+    "id": "T20",
+    "operation": "preflight_genesis_app",
+    "description": "Flags missing .tsk backup and missing manual first-screen createNode action",
+    "input": {
+      "appName": "Clean Client Portal",
+      "audience": "client_portal",
+      "signupMode": "invite",
+      "openSignupOtherApps": [],
+      "privateEntriesEnabled": true,
+      "twoAccountTested": true,
+      "hasTskBackup": false,
+      "hasManualFirstScreenAction": false,
+      "todayIso": "2026-12-22",
+      "files": [
+        {
+          "path": "app/src/App.tsx",
+          "imports": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "usedComponents": [
+            "DashboardView",
+            "Loader2"
+          ],
+          "localDecls": [
+            "App"
+          ],
+          "routes": [
+            {
+              "key": "dashboard",
+              "component": "DashboardView"
+            }
+          ],
+          "navKeys": [
+            "dashboard"
+          ],
+          "readFields": [
+            {
+              "project": "Clients",
+              "field": "Company"
+            }
+          ],
+          "filterValues": [
+            {
+              "project": "Clients",
+              "field": "Status",
+              "values": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "isStaffPage": false,
+          "hasRequireAdminRole": false,
+          "isPublicRoute": false,
+          "writesProjects": []
+        }
+      ],
+      "projects": [
+        {
+          "name": "Clients",
+          "hasPrivateData": true,
+          "accessSetting": "signed_in_only",
+          "ownerField": "OwnerEmail",
+          "fields": [
+            {
+              "name": "Company"
+            },
+            {
+              "name": "OwnerEmail"
+            },
+            {
+              "name": "Status",
+              "enumValues": [
+                "active",
+                "paused"
+              ]
+            }
+          ],
+          "sampleRows": [
+            {
+              "markedSample": true,
+              "emails": [
+                "client@example.com"
+              ],
+              "dueDateIso": "2027-01-10"
+            }
+          ],
+          "distinctReferencedEntities": 1
+        }
+      ],
+      "automations": [
+        {
+          "name": "Weekly Digest",
+          "triggeredByPublicList": false,
+          "sendsExternal": false,
+          "hasApprovalStep": true,
+          "usesBuiltInEmailToClient": false,
+          "scheduleCadence": "weekly",
+          "hasAiStep": false,
+          "enabled": true
+        }
+      ]
+    },
+    "expect": {
+      "launchReady": false,
+      "severityCounts": {
+        "critical": 0,
+        "high": 2,
+        "medium": 0,
+        "low": 0
+      }
+    }
+  },
+  {
+    "id": "T21",
+    "operation": "audit_openapi_codegen",
+    "description": "HEAD drops null when nullable:true is paired with allOf (25 live v1 / 7 live v2 schemas)",
+    "input": {
+      "mode": "head",
+      "exportName": "registerTools",
+      "method": "POST",
+      "hasNullableAllOf": true,
+      "isSelfReferential": false,
+      "exampleHasLiteralRef": false,
+      "schemaHasRealExternalRef": false
+    },
+    "expect": {
+      "ok": false,
+      "nullPreserved": false
+    }
+  },
+  {
+    "id": "T22",
+    "operation": "audit_openapi_codegen",
+    "description": "Patched preserves null on nullable:true + allOf via anyOf union wrapper",
+    "input": {
+      "mode": "patched",
+      "exportName": "registerTools",
+      "method": "POST",
+      "hasNullableAllOf": true,
+      "isSelfReferential": false,
+      "exampleHasLiteralRef": false,
+      "schemaHasRealExternalRef": false
+    },
+    "expect": {
+      "ok": true,
+      "nullPreserved": true
+    }
+  },
+  {
+    "id": "T23",
+    "operation": "audit_openapi_codegen",
+    "description": "HEAD risks stack overflow on self-referential schema",
+    "input": {
+      "mode": "head",
+      "exportName": "registerTools",
+      "method": "GET",
+      "hasNullableAllOf": false,
+      "isSelfReferential": true,
+      "exampleHasLiteralRef": false,
+      "schemaHasRealExternalRef": false
+    },
+    "expect": {
+      "ok": false,
+      "stackOverflowRisk": true
+    }
+  },
+  {
+    "id": "T24",
+    "operation": "audit_openapi_codegen",
+    "description": "Patched handles self-referential schema safely with WeakSet cycle guard",
+    "input": {
+      "mode": "patched",
+      "exportName": "registerTools",
+      "method": "GET",
+      "hasNullableAllOf": false,
+      "isSelfReferential": true,
+      "exampleHasLiteralRef": false,
+      "schemaHasRealExternalRef": false
+    },
+    "expect": {
+      "ok": true,
+      "stackOverflowRisk": false
+    }
+  },
+  {
+    "id": "T25",
+    "operation": "audit_openapi_codegen",
+    "description": "HEAD falsely rejects literal \"$ref\" key inside OpenAPI example payload",
+    "input": {
+      "mode": "head",
+      "exportName": "registerTools",
+      "method": "POST",
+      "hasNullableAllOf": false,
+      "isSelfReferential": false,
+      "exampleHasLiteralRef": true,
+      "schemaHasRealExternalRef": false
+    },
+    "expect": {
+      "ok": false,
+      "falseRefRejection": true
+    }
+  },
+  {
+    "id": "T26",
+    "operation": "audit_openapi_codegen",
+    "description": "Patched ignores literal \"$ref\" inside example while still blocking real external schema $ref",
+    "input": {
+      "mode": "patched",
+      "exportName": "registerTools",
+      "method": "POST",
+      "hasNullableAllOf": false,
+      "isSelfReferential": false,
+      "exampleHasLiteralRef": true,
+      "schemaHasRealExternalRef": false
+    },
+    "expect": {
+      "ok": true,
+      "falseRefRejection": false,
+      "externalRefBlocked": false
+    }
+  },
+  {
+    "id": "T27",
+    "operation": "audit_openapi_codegen",
+    "description": "Patched rejects invalid JS identifier exportName preventing code injection",
+    "input": {
+      "mode": "patched",
+      "exportName": "registerTools; evil()",
+      "method": "POST",
+      "hasNullableAllOf": false,
+      "isSelfReferential": false,
+      "exampleHasLiteralRef": false,
+      "schemaHasRealExternalRef": false
+    },
+    "expect": {
+      "ok": false,
+      "exportNameValid": false
+    }
+  },
+  {
+    "id": "T28",
+    "operation": "audit_openapi_codegen",
+    "description": "HEAD omits HEAD HTTP method from ToolCallOpenApiOperation type; Patched supports it",
+    "input": {
+      "mode": "head",
+      "exportName": "registerTools",
+      "method": "HEAD",
+      "hasNullableAllOf": false,
+      "isSelfReferential": false,
+      "exampleHasLiteralRef": false,
+      "schemaHasRealExternalRef": false
+    },
+    "expect": {
+      "ok": false,
+      "methodSupported": false
+    }
+  },
+  {
+    "id": "T29",
+    "operation": "audit_openapi_codegen",
+    "description": "HEAD gen-taskade-mcp-tools-v2.ts captures \"Project/properties/icon\" instead of \"Project\"",
+    "input": {
+      "mode": "head",
+      "exportName": "setupToolsV2",
+      "method": "POST",
+      "hasNullableAllOf": false,
+      "isSelfReferential": false,
+      "exampleHasLiteralRef": false,
+      "schemaHasRealExternalRef": false,
+      "refPointer": "#/components/schemas/Project/properties/icon"
+    },
+    "expect": {
+      "ok": false,
+      "capturedSchemaName": "Project/properties/icon",
+      "schemaPruneBug": true
+    }
+  },
+  {
+    "id": "T30",
+    "operation": "audit_openapi_codegen",
+    "description": "Patched gen-taskade-mcp-tools-v2.ts captures root schema \"Project\" cleanly",
+    "input": {
+      "mode": "patched",
+      "exportName": "setupToolsV2",
+      "method": "HEAD",
+      "hasNullableAllOf": true,
+      "isSelfReferential": true,
+      "exampleHasLiteralRef": true,
+      "schemaHasRealExternalRef": false,
+      "refPointer": "#/components/schemas/Project/properties/icon"
+    },
+    "expect": {
+      "ok": true,
+      "capturedSchemaName": "Project",
+      "schemaPruneBug": false,
+      "methodSupported": true
+    }
+  },
+  {
+    "id": "T31",
+    "operation": "verify_webhook_delivery",
+    "description": "Valid X-Taskade-Signature-V2 delivery within 300s replay window passes",
+    "input": {
+      "mode": "patched",
+      "secret": "whsec_taskade_live_demo_99",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=1a29721db7653f0c4058007d20a7a9d92fb798e18883c813b4f9f4958724d1c4",
+      "nowSeconds": 1797954120,
+      "targetUrl": "https://ops.example.com/hooks/taskade",
+      "baseUrl": "https://www.taskade.com/api/v2/"
+    },
+    "expect": {
+      "valid": true,
+      "ageSeconds": 120,
+      "normalizedBaseUrl": "https://www.taskade.com/api/v2",
+      "deletePath": "/api/v2/webhooks/https%3A%2F%2Fops.example.com%2Fhooks%2Ftaskade"
+    }
+  },
+  {
+    "id": "T32",
+    "operation": "verify_webhook_delivery",
+    "description": "HEAD n8n TaskadeTrigger accepts empty string secret (bypass bug)",
+    "input": {
+      "mode": "head_n8n",
+      "secret": "",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=3e7fe63309ca4c0c18a4feb569681691e42a8a73e1bb09795266bcced8cc0289",
+      "nowSeconds": 1797954010,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "https://www.taskade.com/api/v2"
+    },
+    "expect": {
+      "valid": false,
+      "emptySecretBypass": true
+    }
+  },
+  {
+    "id": "T33",
+    "operation": "verify_webhook_delivery",
+    "description": "Patched verifier explicitly rejects empty webhook signing secret",
+    "input": {
+      "mode": "patched",
+      "secret": "",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=3e7fe63309ca4c0c18a4feb569681691e42a8a73e1bb09795266bcced8cc0289",
+      "nowSeconds": 1797954010,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "https://www.taskade.com/api/v2"
+    },
+    "expect": {
+      "valid": false,
+      "emptySecretBypass": false
+    }
+  },
+  {
+    "id": "T34",
+    "operation": "verify_webhook_delivery",
+    "description": "Rejects replayed delivery older than 300s (301s age)",
+    "input": {
+      "mode": "patched",
+      "secret": "whsec_taskade_live_demo_99",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=1a29721db7653f0c4058007d20a7a9d92fb798e18883c813b4f9f4958724d1c4",
+      "nowSeconds": 1797954301,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "https://www.taskade.com/api/v2"
+    },
+    "expect": {
+      "valid": false,
+      "ageSeconds": 301
+    }
+  },
+  {
+    "id": "T35",
+    "operation": "verify_webhook_delivery",
+    "description": "Accepts exact boundary age of 300s",
+    "input": {
+      "mode": "patched",
+      "secret": "whsec_taskade_live_demo_99",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=1a29721db7653f0c4058007d20a7a9d92fb798e18883c813b4f9f4958724d1c4",
+      "nowSeconds": 1797954300,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "https://www.taskade.com/api/v2"
+    },
+    "expect": {
+      "valid": true,
+      "ageSeconds": 300
+    }
+  },
+  {
+    "id": "T36",
+    "operation": "verify_webhook_delivery",
+    "description": "Rejects tampered payload body (1-char edit breaks HMAC-SHA256)",
+    "input": {
+      "mode": "patched",
+      "secret": "whsec_taskade_live_demo_99",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP2\"}",
+      "signatureHeader": "sha256=1a29721db7653f0c4058007d20a7a9d92fb798e18883c813b4f9f4958724d1c4",
+      "nowSeconds": 1797954050,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "https://www.taskade.com/api/v2"
+    },
+    "expect": {
+      "valid": false
+    }
+  },
+  {
+    "id": "T37",
+    "operation": "verify_webhook_delivery",
+    "description": "Rejects non-numeric timestamp header",
+    "input": {
+      "mode": "patched",
+      "secret": "whsec_taskade_live_demo_99",
+      "timestamp": "2026-12-22T00:00:00Z",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=1a29721db7653f0c4058007d20a7a9d92fb798e18883c813b4f9f4958724d1c4",
+      "nowSeconds": 1797954050,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "https://www.taskade.com/api/v2"
+    },
+    "expect": {
+      "valid": false,
+      "ageSeconds": null
+    }
+  },
+  {
+    "id": "T38",
+    "operation": "verify_webhook_delivery",
+    "description": "Rejects spoofed http://localhost.evil.com baseUrl",
+    "input": {
+      "mode": "patched",
+      "secret": "whsec_taskade_live_demo_99",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=1a29721db7653f0c4058007d20a7a9d92fb798e18883c813b4f9f4958724d1c4",
+      "nowSeconds": 1797954050,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "http://localhost.evil.com/api/v2"
+    },
+    "expect": {
+      "valid": false,
+      "baseUrlValid": false
+    }
+  },
+  {
+    "id": "T39",
+    "operation": "verify_webhook_delivery",
+    "description": "Allows loopback http://127.0.0.1:8787/api/v2 for local testing",
+    "input": {
+      "mode": "patched",
+      "secret": "whsec_taskade_live_demo_99",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=1a29721db7653f0c4058007d20a7a9d92fb798e18883c813b4f9f4958724d1c4",
+      "nowSeconds": 1797954050,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "http://127.0.0.1:8787/api/v2/"
+    },
+    "expect": {
+      "valid": true,
+      "baseUrlValid": true,
+      "normalizedBaseUrl": "http://127.0.0.1:8787/api/v2"
+    }
+  },
+  {
+    "id": "T40",
+    "operation": "verify_webhook_delivery",
+    "description": "Patched client blocks 302 redirect so Bearer credentials are not forwarded",
+    "input": {
+      "mode": "patched",
+      "secret": "whsec_taskade_live_demo_99",
+      "timestamp": "1797954000",
+      "rawBody": "{\"event\":\"task.due\",\"projectId\":\"Pj8sK2nV4wQx6ZbE\",\"taskId\":\"Tk9mP1\"}",
+      "signatureHeader": "sha256=1a29721db7653f0c4058007d20a7a9d92fb798e18883c813b4f9f4958724d1c4",
+      "nowSeconds": 1797954050,
+      "targetUrl": "https://ops.example.com/hook",
+      "baseUrl": "https://www.taskade.com/api/v2",
+      "redirectStatus": 302
+    },
+    "expect": {
+      "valid": false,
+      "redirectBlocked": true
+    }
+  },
+  {
+    "id": "T41",
+    "operation": "parse_temporal_duration",
+    "description": "HEAD silently truncates PT0.5H to PT0H (0 seconds) \u2014 temporal-parser#23",
+    "input": {
+      "mode": "head",
+      "expr": "PT0.5H"
+    },
+    "expect": {
+      "ok": false,
+      "canonical": "PT0H",
+      "totalSeconds": 0,
+      "truncatedFraction": true
+    }
+  },
+  {
+    "id": "T42",
+    "operation": "parse_temporal_duration",
+    "description": "Patched decomposes PT0.5H into 30 minutes (1800 seconds)",
+    "input": {
+      "mode": "patched",
+      "expr": "PT0.5H"
+    },
+    "expect": {
+      "ok": true,
+      "canonical": "PT0H30M",
+      "totalSeconds": 1800,
+      "truncatedFraction": false
+    }
+  },
+  {
+    "id": "T43",
+    "operation": "parse_temporal_duration",
+    "description": "HEAD silently truncates PT1.5M to PT1M (60 seconds)",
+    "input": {
+      "mode": "head",
+      "expr": "PT1.5M"
+    },
+    "expect": {
+      "ok": false,
+      "canonical": "PT1M",
+      "totalSeconds": 60,
+      "truncatedFraction": true
+    }
+  },
+  {
+    "id": "T44",
+    "operation": "parse_temporal_duration",
+    "description": "Patched decomposes PT1.5M into 1m 30s (90 seconds)",
+    "input": {
+      "mode": "patched",
+      "expr": "PT1.5M"
+    },
+    "expect": {
+      "ok": true,
+      "canonical": "PT1M30S",
+      "totalSeconds": 90,
+      "truncatedFraction": false
+    }
+  },
+  {
+    "id": "T45",
+    "operation": "parse_temporal_duration",
+    "description": "Patched handles ISO 8601 comma separator PT0,25H -> 15 minutes (900s)",
+    "input": {
+      "mode": "patched",
+      "expr": "PT0,25H"
+    },
+    "expect": {
+      "ok": true,
+      "canonical": "PT0H15M",
+      "totalSeconds": 900,
+      "truncatedFraction": false
+    }
+  },
+  {
+    "id": "T46",
+    "operation": "parse_temporal_duration",
+    "description": "HEAD silently drops .5 on date unit P1.5D -> P1D",
+    "input": {
+      "mode": "head",
+      "expr": "P1.5D"
+    },
+    "expect": {
+      "ok": false,
+      "canonical": "P1D",
+      "totalSeconds": 86400,
+      "truncatedFraction": true
+    }
+  },
+  {
+    "id": "T47",
+    "operation": "parse_temporal_duration",
+    "description": "Patched rejects fractional date unit P1.5D with explicit ParseError",
+    "input": {
+      "mode": "patched",
+      "expr": "P1.5D"
+    },
+    "expect": {
+      "ok": false,
+      "canonical": "",
+      "totalSeconds": null
+    }
+  },
+  {
+    "id": "T48",
+    "operation": "parse_temporal_duration",
+    "description": "Patched rejects non-lowest-order fractional duration PT0.5H10M",
+    "input": {
+      "mode": "patched",
+      "expr": "PT0.5H10M"
+    },
+    "expect": {
+      "ok": false,
+      "canonical": ""
+    }
+  },
+  {
+    "id": "T49",
+    "operation": "parse_temporal_duration",
+    "description": "Patched preserves fractional seconds PT1.25S cleanly",
+    "input": {
+      "mode": "patched",
+      "expr": "PT1.25S"
+    },
+    "expect": {
+      "ok": true,
+      "canonical": "PT1.25S",
+      "totalSeconds": 1
+    }
+  },
+  {
+    "id": "T50",
+    "operation": "parse_temporal_duration",
+    "description": "Patched parses exact non-float-drifting PT0.1H -> 6 minutes (360s)",
+    "input": {
+      "mode": "patched",
+      "expr": "PT0.1H"
+    },
+    "expect": {
+      "ok": true,
+      "canonical": "PT0H6M",
+      "totalSeconds": 360
+    }
+  },
+  {
+    "id": "T51",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "Pro plan within 40 req/min and 2000 MCP/day supports webhooks, export, promptAgent, and v1 task metadata",
+    "input": {
+      "plan": "pro",
+      "needsCapabilities": [
+        "prompt_agent",
+        "read_task_dates_notes_assignees",
+        "signed_webhooks",
+        "export_bundle",
+        "set_field"
+      ],
+      "requestsPerMinutePerIp": 30,
+      "dailyMcpCallsPerUser": 1200,
+      "usesByok": true,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": true,
+      "dailyMcpLimit": 2000,
+      "ipRateLimitPerMin": 40,
+      "blockers": []
+    }
+  },
+  {
+    "id": "T52",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "Free plan blocks signed_webhooks and export_bundle (402) and BYOK",
+    "input": {
+      "plan": "free",
+      "needsCapabilities": [
+        "signed_webhooks",
+        "export_bundle"
+      ],
+      "requestsPerMinutePerIp": 10,
+      "dailyMcpCallsPerUser": 50,
+      "usesByok": true,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": false,
+      "dailyMcpLimit": 100
+    }
+  },
+  {
+    "id": "T53",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "Free plan blocks unverified email for MCP/PAT calls",
+    "input": {
+      "plan": "free",
+      "needsCapabilities": [
+        "app_access_audit"
+      ],
+      "requestsPerMinutePerIp": 5,
+      "dailyMcpCallsPerUser": 20,
+      "usesByok": false,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": false
+    },
+    "expect": {
+      "feasible": false
+    }
+  },
+  {
+    "id": "T54",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "Free plan with verified email supports app_access_audit and prompt_agent under 100 calls/day",
+    "input": {
+      "plan": "free",
+      "needsCapabilities": [
+        "app_access_audit",
+        "prompt_agent"
+      ],
+      "requestsPerMinutePerIp": 15,
+      "dailyMcpCallsPerUser": 80,
+      "usesByok": false,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": true,
+      "blockers": []
+    }
+  },
+  {
+    "id": "T55",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "Shared 40 req/60s per-IP ceiling blocks 45 req/min even on Enterprise plan",
+    "input": {
+      "plan": "enterprise",
+      "needsCapabilities": [
+        "prompt_agent"
+      ],
+      "requestsPerMinutePerIp": 45,
+      "dailyMcpCallsPerUser": 500,
+      "usesByok": false,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": false,
+      "dailyMcpLimit": 10000
+    }
+  },
+  {
+    "id": "T56",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "Daily MCP quota exceeded on Starter (1200 > 1000)",
+    "input": {
+      "plan": "starter",
+      "needsCapabilities": [
+        "build_app_eve"
+      ],
+      "requestsPerMinutePerIp": 20,
+      "dailyMcpCallsPerUser": 1200,
+      "usesByok": false,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": false,
+      "dailyMcpLimit": 1000
+    }
+  },
+  {
+    "id": "T57",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "delete_project is flagged unsupported across v1, v2, and Hosted MCP",
+    "input": {
+      "plan": "business",
+      "needsCapabilities": [
+        "delete_project"
+      ],
+      "requestsPerMinutePerIp": 10,
+      "dailyMcpCallsPerUser": 100,
+      "usesByok": false,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": false
+    }
+  },
+  {
+    "id": "T58",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "read_agent_private_memory is flagged unsupported with Memory Project guidance",
+    "input": {
+      "plan": "business",
+      "needsCapabilities": [
+        "read_agent_private_memory"
+      ],
+      "requestsPerMinutePerIp": 10,
+      "dailyMcpCallsPerUser": 100,
+      "usesByok": false,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": false
+    }
+  },
+  {
+    "id": "T59",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "BYOK with TSK-Auto automation steps succeeds on Pro but emits credit-drain warning",
+    "input": {
+      "plan": "pro",
+      "needsCapabilities": [
+        "prompt_agent"
+      ],
+      "requestsPerMinutePerIp": 10,
+      "dailyMcpCallsPerUser": 200,
+      "usesByok": true,
+      "automationAiStepsUseAuto": true,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": true,
+      "warnings": [
+        "BYOK_AUTO_CREDIT_DRAIN: Automation AI steps set to TSK-Auto consume Taskade AI credits instead of your BYOK key (plus 10-credit step fee caveats)"
+      ]
+    }
+  },
+  {
+    "id": "T60",
+    "operation": "plan_api_surface_and_quotas",
+    "description": "Max plan handles 10,000 MCP calls/day at exact 40 req/min IP limit",
+    "input": {
+      "plan": "max",
+      "needsCapabilities": [
+        "set_field",
+        "signed_webhooks",
+        "export_bundle",
+        "build_app_eve"
+      ],
+      "requestsPerMinutePerIp": 40,
+      "dailyMcpCallsPerUser": 10000,
+      "usesByok": true,
+      "automationAiStepsUseAuto": false,
+      "freeEmailVerified": true
+    },
+    "expect": {
+      "feasible": true,
+      "dailyMcpLimit": 10000,
+      "blockers": []
+    }
+  }
+]
